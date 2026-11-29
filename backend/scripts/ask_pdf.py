@@ -1,26 +1,40 @@
 import sys
 
+from app.rag.generate import generate_answer
+from app.rag.llm import ask_gemini
 from app.rag.pipeline import build_records, search
+
+TOP_K = 5
 
 
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit("Usage: python -m scripts.ask_pdf path/to/file.pdf")
-    path = sys.argv[1]
+
     print("Indexing...")
-    records = build_records(path)
+    records = build_records(sys.argv[1])
+    print(f"Indexed {len(records)} chunks. Ask a question (blank line to quit).\n")
 
     while True:
-        inputs = input("\nEnter a relevant question:")
-        if not inputs.strip():
+        question = input("Question: ").strip()
+        if not question:
             break
-        results = search(inputs, records, 5)
-        for rank, result in enumerate(results, start=1):
-            print()
+
+        results = search(question, records, TOP_K)
+        try:
+            reply = generate_answer(question, results, ask_gemini)
+        except RuntimeError as error:
+            print(f"Problem: {error}\n")
+            continue
+
+        print(f"\nAnswer: {reply['answer']}\n")
+        for source in reply["sources"]:
+            snippet = " ".join(source["text"].split())[:100]
             print(
-                f"rank:{rank} , page: {result['page']} , score: {result['score']:.2f} , text: {result['text'].replace('\n', ' ')}"
+                f"  [{source['number']}] page {source['page']}  "
+                f"score {source['score']:.2f}  {snippet}..."
             )
-            print("-" * 60)
+        print()
 
 
 if __name__ == "__main__":
