@@ -25,3 +25,17 @@ def test_blank_pages_are_kept_as_empty_text(tmp_path):
 
     pages = extract_pages(str(pdf_path))
     assert [text for _, text in pages] == ["", ""]
+
+
+def test_none_page_text_becomes_empty_string(monkeypatch):
+    class FakePage:
+        def extract_text(self) -> None:
+            return None
+
+    class FakePdfReader:
+        def __init__(self, _path: str) -> None:
+            self.pages = [FakePage()]
+
+    monkeypatch.setattr("app.rag.extract.PdfReader", FakePdfReader)
+
+    assert extract_pages("ignored.pdf") == [(1, "")]

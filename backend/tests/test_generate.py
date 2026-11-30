@@ -76,3 +76,12 @@ def test_model_saying_not_found_drops_the_sources():
     result = generate_answer("Anything?", RESULTS, ask_llm)
 
     assert result == {"answer": NOT_FOUND_MESSAGE, "sources": []}
+
+
+def test_model_saying_not_found_with_punctuation_drops_the_sources():
+    ask_llm, _ = make_fake_llm(f"{NOT_FOUND_MESSAGE}.")
+
+    result = generate_answer("Anything?", RESULTS, ask_llm)
+
+    assert result["sources"] == []
+    assert result["answer"].rstrip(".") == NOT_FOUND_MESSAGE

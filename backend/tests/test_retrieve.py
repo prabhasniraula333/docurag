@@ -37,7 +37,7 @@ def test_k_of_0_and_negative_raises_value_error():
     with pytest.raises(ValueError):
         retrieve(QUESTION, RECORDS, 0)
     with pytest.raises(ValueError):
-        retrieve(QUESTION, RECORDS, 0)
+        retrieve(QUESTION, RECORDS, -1)
 
 
 def test_mismatched_vector_lengths_raises_value_error():

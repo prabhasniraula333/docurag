@@ -47,7 +47,7 @@ def generate_answer(
         return {"answer": NOT_FOUND_MESSAGE, "sources": []}
 
     answer = ask_llm(build_Prompt(question, results)).strip()
-    if answer == NOT_FOUND_MESSAGE:
+    if answer.rstrip(".!").lower() == NOT_FOUND_MESSAGE.rstrip(".!").lower():
         return {"answer": answer, "sources": []}
 
     sources = [
