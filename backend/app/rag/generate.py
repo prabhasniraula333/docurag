@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 NOT_FOUND_THRESHOLD = 0.20
 
-NOT_FOUND_MESSAGE = "I could not find the answer to that in the document"
+NOT_FOUND_MESSAGE = "I could not find the answer to that in the document."
 
 INSTRUCTIONS = (
     "You answer questions using only the numbered excerpts below.\n\n"
@@ -16,7 +16,7 @@ INSTRUCTIONS = (
 )
 
 
-def build_Prompt(question: str, results: list[dict]) -> str:
+def build_prompt(question: str, results: list[dict]) -> str:
     """Build the text sent to the language model.
     `results` are the records returned by `retrieve`: dictionaries with
     "page" and "text", best first. Each one becomes a numbered excerpt so the
@@ -46,9 +46,9 @@ def generate_answer(
     if not results or results[0]["score"] < NOT_FOUND_THRESHOLD:
         return {"answer": NOT_FOUND_MESSAGE, "sources": []}
 
-    answer = ask_llm(build_Prompt(question, results)).strip()
+    answer = ask_llm(build_prompt(question, results)).strip()
     if answer.rstrip(".!").lower() == NOT_FOUND_MESSAGE.rstrip(".!").lower():
-        return {"answer": answer, "sources": []}
+        return {"answer": NOT_FOUND_MESSAGE, "sources": []}
 
     sources = [
         {

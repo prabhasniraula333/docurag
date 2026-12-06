@@ -4,7 +4,7 @@ from app.rag.embed import embed_texts
 
 
 def dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 def test_empty_list_returns_empty_list():
