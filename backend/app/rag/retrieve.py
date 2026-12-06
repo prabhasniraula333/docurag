@@ -1,5 +1,5 @@
 def _dot(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+    return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 def retrieve(query_vector: list[float], records: list[dict], k: int) -> list[dict]:

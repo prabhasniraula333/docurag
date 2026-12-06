@@ -15,7 +15,7 @@ def build_records(
     for page_number, page_text in extract_pages(path):
         chunks = chunk_text(page_text, size, overlap)
         vectors = embed_texts(chunks)
-        for chunk, vector in zip(chunks, vectors):
+        for chunk, vector in zip(chunks, vectors, strict=True):
             records.append({"page": page_number, "text": chunk, "vector": vector})
 
     return records
