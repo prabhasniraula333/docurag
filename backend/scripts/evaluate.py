@@ -70,12 +70,12 @@ def evaluate(path: str, size: int, overlap: int) -> None:
             page_hits += 1
 
     total = len(EVAL_SET)
-    found_TOP_K = sum(1 for r in ranks if r is not None)
+    found_top_K = sum(1 for r in ranks if r is not None)
     found_rank_1 = sum(1 for r in ranks if r == 1)
     mrr = sum(1 / r for r in ranks if r is not None) / total
 
     print("\n---Summary---")
-    print(f"Found in top k: {TOP_K}: {found_TOP_K}/{total}")
+    print(f"Found in top k: {TOP_K}: {found_top_K}/{total}")
     print(f"At rank 1     : {found_rank_1}/{total}")
     print(f"MRR           : {mrr:.3f}")
     print(f"page hits     : {page_hits}/{total}")

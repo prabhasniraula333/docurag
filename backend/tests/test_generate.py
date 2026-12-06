@@ -1,7 +1,7 @@
 from app.rag.generate import (
     NOT_FOUND_MESSAGE,
     NOT_FOUND_THRESHOLD,
-    build_Prompt,
+    build_prompt,
     generate_answer,
 )
 
@@ -23,7 +23,7 @@ def make_fake_llm(reply):
 
 
 def test_prompt_contains_question_and_numbered_sources():
-    prompt = build_Prompt("How many GPUs?", RESULTS)
+    prompt = build_prompt("How many GPUs?", RESULTS)
 
     assert "Question: How many GPUs?" in prompt
     assert "[1] (page 7)" in prompt
@@ -32,7 +32,7 @@ def test_prompt_contains_question_and_numbered_sources():
 
 
 def test_prompt_tells_the_model_to_stay_inside_the_excerpts():
-    prompt = build_Prompt("Anything?", RESULTS)
+    prompt = build_prompt("Anything?", RESULTS)
 
     assert "Use only information from the excerpts" in prompt
     assert NOT_FOUND_MESSAGE in prompt
@@ -70,8 +70,8 @@ def test_good_results_are_sent_to_the_model_and_returned_with_sources():
     assert [s["page"] for s in result["sources"]] == [7, 8]
 
 
-def test_model_saying_not_found_drops_the_sources():
-    ask_llm, _ = make_fake_llm(NOT_FOUND_MESSAGE)
+def test_model_saying_not_found_with_punctuation_returns_the_standard_message():
+    ask_llm, _ = make_fake_llm(f"{NOT_FOUND_MESSAGE}.")
 
     result = generate_answer("Anything?", RESULTS, ask_llm)
 
@@ -84,4 +84,4 @@ def test_model_saying_not_found_with_punctuation_drops_the_sources():
     result = generate_answer("Anything?", RESULTS, ask_llm)
 
     assert result["sources"] == []
-    assert result["answer"].rstrip(".") == NOT_FOUND_MESSAGE
+    assert result["answer"] == NOT_FOUND_MESSAGE
