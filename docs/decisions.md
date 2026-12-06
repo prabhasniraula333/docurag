@@ -1,6 +1,6 @@
 # Decisions
 
-## Chunk size 800 characters, overlap 150
+## 1. Chunk size 800 characters, overlap 150
 
 **Decision:** split each page into chunks of 800 characters with 150 overlap.
 
@@ -8,8 +8,8 @@
 
 | Size / overlap | MRR |
 |---|---|
-| 300 / 60 | (your number) |
-| 500 / 100 | (your number) |
+| 300 / 60 | 0.672 |
+| 500 / 100 | 0.717 |
 | 650 / 130 | 0.80 |
 | 800 / 150 | 0.87 |
 | 1000 / 200 | 0.71 |
