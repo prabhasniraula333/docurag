@@ -1,0 +1,184 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main
+from app.dependencies import Pipeline, get_pipeline, get_store
+from app.main import app
+from app.rag.generate import NOT_FOUND_MESSAGE
+from app.store import InMemoryStore
+
+PDF_BYTES = b"%PDF-1.4 pretend this is a pdf"
+RECORDS = [
+    {"page": 7, "text": "We trained on 8 NVIDIA P100 GPUs.", "vector": [1.0, 0.0]},
+]
+RESULTS = [{"page": 7, "text": "We trained on 8 NVIDIA P100 GPUs.", "score": 0.52}]
+
+
+def make_pipeline(build=None, search=None, ask_llm=None):
+    """Build a fake Pipeline. Any step can be replaced to test a specific case."""
+    return Pipeline(
+        build_records=build or (lambda path: RECORDS),
+        search=search or (lambda question, records, k: RESULTS),
+        ask_llm=ask_llm or (lambda prompt: "Eight P100 GPUs [1]."),
+    )
+
+
+@pytest.fixture
+def client():
+    """A test client with a fresh store and a default fake pipeline."""
+    store = InMemoryStore()
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_pipeline] = lambda: make_pipeline()
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def use_pipeline(pipeline):
+    app.dependency_overrides[get_pipeline] = lambda: pipeline
+
+
+def upload(client, content=PDF_BYTES, name="paper.pdf"):
+    return client.post("/documents", files={"file": (name, content, "application/pdf")})
+
+
+def test_health_check(client):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_upload_returns_an_id_and_chunk_count(client):
+    response = upload(client)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["filename"] == "paper.pdf"
+    assert body["chunks"] == 1
+    assert len(body["document_id"]) > 10
+
+
+def test_upload_rejects_files_that_are_not_pdfs(client):
+    response = upload(client, content=b"just some text", name="notes.txt")
+
+    assert response.status_code == 400
+    assert "PDF" in response.json()["detail"]
+
+
+def test_upload_rejects_files_over_the_size_limit(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10)
+
+    response = upload(client)
+
+    assert response.status_code == 413
+
+
+def test_upload_of_a_pdf_without_text_is_rejected(client):
+    use_pipeline(make_pipeline(build=lambda path: []))
+
+    response = upload(client)
+
+    assert response.status_code == 422
+    assert "scanned" in response.json()["detail"]
+
+
+def test_upload_of_an_unreadable_pdf_is_a_400_error(client):
+    def broken(path):
+        raise ValueError("damaged file")
+
+    use_pipeline(make_pipeline(build=broken))
+
+    response = upload(client)
+
+    assert response.status_code == 400
+    assert "damaged file" in response.json()["detail"]
+
+
+def test_ask_returns_the_answer_with_numbered_sources(client):
+    document_id = upload(client).json()["document_id"]
+
+    response = client.post(
+        f"/documents/{document_id}/ask",
+        json={"question": "How many GPUs?"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "Eight P100 GPUs [1]."
+    assert [s["number"] for s in body["sources"]] == [1]
+    assert body["sources"][0]["page"] == 7
+
+
+def test_ask_passes_the_question_and_k_to_the_search(client):
+    calls = []
+
+    def recording_search(question, records, k):
+        calls.append((question, records, k))
+        return RESULTS
+
+    use_pipeline(make_pipeline(search=recording_search))
+    document_id = upload(client).json()["document_id"]
+
+    client.post(
+        f"/documents/{document_id}/ask",
+        json={"question": "  How many GPUs?  ", "k": 3},
+    )
+
+    assert calls == [("How many GPUs?", RECORDS, 3)]
+
+
+def test_ask_about_an_unknown_document_is_a_404(client):
+    response = client.post("/documents/nope/ask", json={"question": "Anything?"})
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("body", [{"question": "   "}, {"question": ""}, {}])
+def test_ask_rejects_a_blank_or_missing_question(client, body):
+    document_id = upload(client).json()["document_id"]
+
+    response = client.post(f"/documents/{document_id}/ask", json=body)
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("k", [0, 11])
+def test_ask_rejects_k_outside_the_allowed_range(client, k):
+    document_id = upload(client).json()["document_id"]
+
+    response = client.post(
+        f"/documents/{document_id}/ask", json={"question": "Anything?", "k": k}
+    )
+
+    assert response.status_code == 422
+
+
+def test_a_failing_language_model_gives_a_502(client):
+    def failing_llm(prompt):
+        raise RuntimeError("quota exceeded")
+
+    use_pipeline(make_pipeline(ask_llm=failing_llm))
+    document_id = upload(client).json()["document_id"]
+
+    response = client.post(
+        f"/documents/{document_id}/ask", json={"question": "Anything?"}
+    )
+
+    assert response.status_code == 502
+    assert "quota exceeded" in response.json()["detail"]
+
+
+def test_a_weak_match_returns_not_found_without_calling_the_model(client):
+    def llm_must_not_run(prompt):
+        raise AssertionError("the model should not be called")
+
+    weak = [{"page": 2, "text": "unrelated", "score": 0.05}]
+    use_pipeline(make_pipeline(search=lambda q, r, k: weak, ask_llm=llm_must_not_run))
+    document_id = upload(client).json()["document_id"]
+
+    response = client.post(
+        f"/documents/{document_id}/ask", json={"question": "Capital of France?"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"answer": NOT_FOUND_MESSAGE, "sources": []}
