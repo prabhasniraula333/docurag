@@ -1,0 +1,21 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: docurag-db
+    environment:
+      POSTGRES_USER: docurag
+      POSTGRES_DB: docurag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - docurag_pgdata:/var/lib/postgresql/data
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docurag -d docurag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  docurag_pgdata:
