@@ -21,11 +21,15 @@ def build_records(
     return records
 
 
-def search(question: str, records: list[dict], k: int = 3) -> list[dict]:
-    """Return the k chunks most similar to the question, best first."""
+def embed_question(question: str) -> list[float]:
+    """Return the vector for a question. Blank questions are rejected."""
     if not question.strip():
         raise ValueError(
             "the question cannot be empty or blank.please enter a relevant question."
         )
-    question_vector = embed_texts([question])[0]
-    return retrieve(question_vector, records, k)
+    return embed_texts([question])[0]
+
+
+def search(question: str, records: list[dict], k: int = 3) -> list[dict]:
+    """Return the k chunks most similar to the question, best first."""
+    return retrieve(embed_question(question), records, k)

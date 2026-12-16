@@ -46,10 +46,14 @@ numpy==2.5.4
 opentelemetry-api==1.45.2
 packaging==26.3
 parso==0.8.7
+pgvector==0.5.1
 platformdirs==4.13.0
 pluggy==1.6.0
 prompt_toolkit==3.0.53
 psutil==7.2.2
+psycopg==3.3.10
+psycopg-binary==3.3.10
+psycopg-pool==3.3.4
 pure_eval==0.2.4
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
@@ -91,6 +95,7 @@ truststore==0.10.5
 typer==0.28.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
+tzdata==2026.6
 urllib3==2.8.0
 uvicorn==0.55.0
 watchfiles==1.3.0

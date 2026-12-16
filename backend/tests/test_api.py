@@ -11,14 +11,14 @@ PDF_BYTES = b"%PDF-1.4 pretend this is a pdf"
 RECORDS = [
     {"page": 7, "text": "We trained on 8 NVIDIA P100 GPUs.", "vector": [1.0, 0.0]},
 ]
-RESULTS = [{"page": 7, "text": "We trained on 8 NVIDIA P100 GPUs.", "score": 0.52}]
 
 
-def make_pipeline(build=None, search=None, ask_llm=None):
+def make_pipeline(build=None, embed_question=None, ask_llm=None):
     """Build a fake Pipeline. Any step can be replaced to test a specific case."""
     return Pipeline(
         build_records=build or (lambda path: RECORDS),
-        search=search or (lambda question, records, k: RESULTS),
+        # Dot product with the record's [1.0, 0.0] gives a score of 0.52.
+        embed_question=embed_question or (lambda question: [0.52, 0.0]),
         ask_llm=ask_llm or (lambda prompt: "Eight P100 GPUs [1]."),
     )
 
@@ -110,13 +110,21 @@ def test_ask_returns_the_answer_with_numbered_sources(client):
 
 
 def test_ask_passes_the_question_and_k_to_the_search(client):
-    calls = []
+    questions = []
+    searches = []
 
-    def recording_search(question, records, k):
-        calls.append((question, records, k))
-        return RESULTS
+    class RecordingStore(InMemoryStore):
+        def search(self, document_id, query_vector, k):
+            searches.append((document_id, query_vector, k))
+            return super().search(document_id, query_vector, k)
 
-    use_pipeline(make_pipeline(search=recording_search))
+    def recording_embed(question):
+        questions.append(question)
+        return [0.52, 0.0]
+
+    store = RecordingStore()
+    app.dependency_overrides[get_store] = lambda: store
+    use_pipeline(make_pipeline(embed_question=recording_embed))
     document_id = upload(client).json()["document_id"]
 
     client.post(
@@ -124,13 +132,24 @@ def test_ask_passes_the_question_and_k_to_the_search(client):
         json={"question": "  How many GPUs?  ", "k": 3},
     )
 
-    assert calls == [("How many GPUs?", RECORDS, 3)]
+    assert questions == ["How many GPUs?"]
+    assert searches == [(document_id, [0.52, 0.0], 3)]
 
 
 def test_ask_about_an_unknown_document_is_a_404(client):
-    response = client.post("/documents/nope/ask", json={"question": "Anything?"})
+    unknown_id = "00000000-0000-0000-0000-000000000000"
+
+    response = client.post(
+        f"/documents/{unknown_id}/ask", json={"question": "Anything?"}
+    )
 
     assert response.status_code == 404
+
+
+def test_ask_with_a_badly_formed_id_is_a_422(client):
+    response = client.post("/documents/nope/ask", json={"question": "Anything?"})
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("body", [{"question": "   "}, {"question": ""}, {}])
@@ -172,8 +191,9 @@ def test_a_weak_match_returns_not_found_without_calling_the_model(client):
     def llm_must_not_run(prompt):
         raise AssertionError("the model should not be called")
 
-    weak = [{"page": 2, "text": "unrelated", "score": 0.05}]
-    use_pipeline(make_pipeline(search=lambda q, r, k: weak, ask_llm=llm_must_not_run))
+    use_pipeline(
+        make_pipeline(embed_question=lambda q: [0.05, 0.0], ask_llm=llm_must_not_run)
+    )
     document_id = upload(client).json()["document_id"]
 
     response = client.post(
