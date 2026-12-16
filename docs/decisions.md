@@ -55,3 +55,17 @@ models and the Gemini free tier costs nothing. The provider is one function
 **Limit:** `vector(384)` ties the database to all-MiniLM-L6-v2. A different model means a new column or table and re-embedding.
 
 **Schema changes:** the schema file runs only when the volume is created. Until a migration tool (Alembic) is added, changing it means `docker compose down -v` (this deletes all data), then `up` again.
+
+## 6. Similarity search runs in SQL (pgvector), accessed with psycopg 3
+
+**Date:** 2026-12-15
+
+**Decision:** the database ranks chunks with `ORDER BY embedding <=> query LIMIT k` (cosine distance), and the score is `1 - distance`. The store uses plain SQL with psycopg 3 and the `pgvector` Python package, with a connection pool. No ORM.
+
+**Options considered:** (a) search in Python: load every chunk of the document and reuse `retrieve()`; (b) search in SQL.
+
+**Why:** with (a), every question loads all chunks of the document into memory (a 500-page PDF is roughly 1500 chunks of 384 numbers each), and two users asking at once multiply that on an 8 GB laptop. With (b) only k rows leave the database. Plain SQL adds fewer new concepts than an ORM.
+
+**Consequence:** the store interface becomes `add`, `get` and `search`. Embedding the question stays in Python, because the model lives there. `retrieve.py` stays for the evaluation script.
+
+**To verify:** our vectors are normalized, so `1 - cosine distance` equals the dot product used so far. Re-run `evaluate.py` against the SQL path: MRR should stay about 0.87 and off-topic scores below the 0.20 threshold (decision 2).
