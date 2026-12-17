@@ -68,4 +68,31 @@ models and the Gemini free tier costs nothing. The provider is one function
 
 **Consequence:** the store interface becomes `add`, `get` and `search`. Embedding the question stays in Python, because the model lives there. `retrieve.py` stays for the evaluation script.
 
-**To verify:** our vectors are normalized, so `1 - cosine distance` equals the dot product used so far. Re-run `evaluate.py` against the SQL path: MRR should stay about 0.87 and off-topic scores below the 0.20 threshold (decision 2).
+**Verified (2026-12-16):** our vectors are normalized, so `1 - cosine distance` equals the dot product used before. `scripts/evaluate_sql.py` ran all 18 questions (15 real, 3 off-topic) on transformer.pdf through both paths:
+
+| Check | Result |
+|---|---|
+| Questions where SQL and Python results differ | 0 of 18 |
+| MRR through SQL | 0.867 |
+| Lowest real-question score | 0.27 |
+| Highest off-topic score | 0.14 |
+
+The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recorded off-topic scores up to 0.19; the cause of the lower 0.14 here is not known. The test `test_search_gives_the_same_scores_as_retrieve` keeps checking the equality.
+
+## 7. How the API uses the database
+
+**Date:** 2026-12-16
+
+**Decisions:**
+
+1. **The pipeline only embeds the question** (`embed_question`); the store does the search. Rejected: giving the pipeline the store, which would tie it to the database and make its tests need one.
+2. **`store.get` returns only the filename** (`DocumentInfo`), never the chunks, so checking that a document exists loads nothing else.
+3. **The document id in the URL is typed as a UUID.** A badly formed id gets 422 from FastAPI before any database query; a well-formed unknown id gets 404.
+4. **`add` takes the embedding model and chunk settings as arguments**, so the database records the values actually used, not assumed defaults.
+5. **One interface, two stores.** `DocumentStore` (a Protocol) lists `add`, `get`, `search`. The app always uses `PostgresStore`; `InMemoryStore` is only for API tests, so they run without Docker. There is no fallback: if the database is down, requests fail.
+6. **The store is created on the first request, not at import**, so importing the app (as the tests do) opens no connections. A lock prevents two first requests from creating two pools. The pool closes at shutdown.
+7. **Database unreachable gives 503** "Database is unavailable", without connection details. The pool waits at most 10 seconds for a connection.
+
+**Evidence:** 17 API tests (in-memory store), 7 tests against a real test database (`docurag_test`), and a manual check that a document still answers after a server restart.
+
+**Known limit:** uploading a large PDF blocks one server worker while it is embedded, and two uploads at once compete for CPU and memory on an 8 GB laptop. Revisit (background job or upload queue) if uploads become slow or frequent.
