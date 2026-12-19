@@ -96,3 +96,22 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 **Evidence:** 17 API tests (in-memory store), 7 tests against a real test database (`docurag_test`), and a manual check that a document still answers after a server restart.
 
 **Known limit:** uploading a large PDF blocks one server worker while it is embedded, and two uploads at once compete for CPU and memory on an 8 GB laptop. Revisit (background job or upload queue) if uploads become slow or frequent.
+
+## 8. Continuous integration with GitHub Actions
+
+**Date:** 2026-12-17
+
+**Decision:** one workflow, `.github/workflows/ci.yml`, runs on every pull request and on every push to `main`. It uses Python 3.12 on an Ubuntu runner and, in `backend/`, runs `ruff check .`, `ruff format --check .` and `pytest`. A failing step turns the check red.
+
+**Choices:**
+
+1. **Database tests run against a real database** (a `pgvector/pgvector:pg17` service container, the same image as in development). Rejected: skipping them in CI, which would leave the SQL untested.
+2. **CPU-only torch, pip downloads cached.** torch is installed first from PyTorch's CPU index; on Linux the default index also installs about 2-3 GB of GPU libraries that a runner without a GPU cannot use.
+3. **The embedding model is cached between runs** (the Hugging Face cache folder), so it is not downloaded again each time.
+4. **No real secrets in CI.** Tests never call Gemini (they use fakes). The database password is a throwaway value written in the workflow, valid only inside the temporary CI database.
+5. **Database tests fail in CI instead of skipping.** CI sets `REQUIRE_DATABASE=1`; without it (on the laptop with Docker off) they still skip. A skipped test in CI would show green without checking anything.
+6. **Notebooks are excluded from ruff** (`backend/ruff.toml`). They are exploration, not app code.
+
+**Why:** checks so far ran only when remembered, on one Windows laptop. CI runs them on a clean Linux machine for every change, so a broken change is seen before it is merged, and "works on my machine" problems (a missing package, a Windows-only path) show up early.
+
+**Limits:** the runner installs everything in `requirements.txt`, including notebook packages that CI does not need (to split later). CI does not yet block merging; that needs a rule on `main` in the GitHub settings.
