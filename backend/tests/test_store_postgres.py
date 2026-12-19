@@ -1,9 +1,11 @@
 """Tests for PostgresStore against a real database.
 
 They use their own database, docurag_test, which is created and deleted by
-this file. They are skipped if the database container is not running.
+this file. If the database is not reachable they are skipped, unless
+REQUIRE_DATABASE=1 is set (as in CI): then they fail.
 """
 
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -42,7 +44,10 @@ def test_url():
         # autocommit: CREATE and DROP DATABASE cannot run inside a transaction.
         admin = psycopg.connect(url, autocommit=True, connect_timeout=3)
     except (RuntimeError, psycopg.OperationalError) as error:
-        pytest.skip(f"database not available: {error}")
+        if os.environ.get("REQUIRE_DATABASE") == "1":
+            pytest.fail(f"database not available: {error}")
+        else:
+            pytest.skip(f"database not available: {error}")
 
     new_url = urlsplit(url)._replace(path=f"/{TEST_DB}").geturl()
     with admin:

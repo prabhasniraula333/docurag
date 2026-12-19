@@ -68,7 +68,16 @@ ruff format .
 ```
 
 The database tests use a separate database, `docurag_test`, which they create and
-delete. They are skipped when the database is not running.
+delete. They are skipped when the database is not running (unless
+`REQUIRE_DATABASE=1` is set, as in CI; then they fail).
+
+### Continuous integration
+
+Every pull request and every push to `main` runs the same checks on GitHub
+(`.github/workflows/ci.yml`): `ruff check`, `ruff format --check` and `pytest`,
+on Linux with Python 3.12 and a temporary PostgreSQL + pgvector database. Results
+appear on the pull request and in the repository's **Actions** tab. Run the
+checks above locally before pushing to catch problems sooner.
 
 ## Evaluation
 

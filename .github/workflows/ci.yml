@@ -1,0 +1,75 @@
+name: CI
+
+# When to run: on every pull request, and on every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The workflow only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # Every `run:` command below starts in the backend folder.
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      # Throwaway password: it only opens the temporary CI database below.
+      DATABASE_URL: postgresql://docurag:ci-only-password@localhost:5432/docurag
+      REQUIRE_DATABASE: "1"
+
+    # A PostgreSQL + pgvector container that runs next to the job.
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: docurag
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: docurag
+        ports:
+          - 5432:5432
+        # Wait until the database accepts connections before the steps start.
+        options: >-
+          --health-cmd "pg_isready -U docurag -d docurag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12 (with a pip download cache)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Cache the embedding model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: huggingface-all-MiniLM-L6-v2
+
+      - name: Install CPU-only torch
+        # Same version as requirements.txt, from PyTorch's CPU-only index.
+        run: pip install "$(grep -o '^torch==[0-9.]*' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install the other packages
+        run: pip install -r requirements.txt
+
+      - name: Lint (ruff check)
+        run: ruff check --output-format=github .
+
+      - name: Check formatting (ruff format)
+        run: ruff format --check .
+
+      - name: Run tests (pytest)
+        run: pytest -rs
