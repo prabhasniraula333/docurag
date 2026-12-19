@@ -114,4 +114,23 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 
 **Why:** checks so far ran only when remembered, on one Windows laptop. CI runs them on a clean Linux machine for every change, so a broken change is seen before it is merged, and "works on my machine" problems (a missing package, a Windows-only path) show up early.
 
-**Limits:** the runner installs everything in `requirements.txt`, including notebook packages that CI does not need (to split later). CI does not yet block merging; that needs a rule on `main` in the GitHub settings.
+**Limits:** the runner installs everything in `requirements.txt`, including notebook packages that CI does not need (to split later). Merging is blocked on a red check since decision 9.
+
+## 9. `main` is protected: pull request and green CI required
+
+**Date:** 2026-12-19
+
+**Decision:** a GitHub ruleset, `protect-main`, applies to the default branch (`main`):
+
+1. Changes only through a pull request; direct pushes are refused.
+2. The CI check `test` (the job in `ci.yml`) must pass before merging.
+3. Deleting `main` and force pushes (rewriting its history) are blocked.
+4. **0 required approvals.** There is one developer, and GitHub does not let anyone approve their own pull request, so 1 would block every merge.
+5. **Empty bypass list:** the rules apply to everyone, including the repository owner.
+6. **"Require branches to be up to date" is off.** It forces an extra update step whenever `main` has moved, which is mostly a chore for one developer.
+
+**Why:** until now CI only reported; a red check could still be merged, and a commit was once pushed straight to `main` by mistake. Now GitHub itself refuses both.
+
+**Evidence:** a test push of an empty commit to `main` was rejected with `GH013: Repository rule violations` ("Changes must be made through a pull request", "Required status check "test" is expected").
+
+**Limits:** the rule is configured in GitHub's settings, not in a file in the repository, so it is recorded here. If the CI job is renamed, the required check `test` must be updated in the ruleset, or every pull request waits forever for a check that never runs.
