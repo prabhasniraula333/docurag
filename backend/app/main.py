@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.dependencies import Pipeline, close_store, get_pipeline, get_store
 from app.rag.embed import MODEL_NAME
+from app.rag.extract import UnreadablePdfError
 from app.rag.generate import generate_answer
 from app.rag.pipeline import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP
 from app.schemas import AskRequest, AskResponse, UploadResponse
@@ -61,9 +62,9 @@ def upload_document(
         path.write_bytes(data)
         try:
             records = pipeline.build_records(str(path))
-        except Exception as error:  # damaged PDF, or a failure while indexing
+        except UnreadablePdfError as error:  # anything else is our fault: a 500
             raise HTTPException(
-                status_code=400, detail=f"Could not process the PDF: {error}"
+                status_code=400, detail="Could not read the PDF. Is it damaged?"
             ) from error
 
     if not records:

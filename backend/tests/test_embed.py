@@ -1,5 +1,11 @@
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
 import pytest
 
+from app.rag import embed
 from app.rag.embed import embed_texts
 
 
@@ -48,3 +54,24 @@ def test_meaningful_texts_have_higher_score_than_unrelated():
         *embed_texts(["the cat sat on the mat", "the stock prices went up today"])
     )
     assert meaningful > unrelated + 0.2
+
+
+def test_simultaneous_first_requests_load_the_model_once(monkeypatch):
+    loads = []
+
+    def slow_model(name):
+        loads.append(name)
+        time.sleep(0.2)  # long enough for the other threads to arrive
+        return "the model"
+
+    fake_library = SimpleNamespace(SentenceTransformer=slow_model)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_library)
+    monkeypatch.setattr(embed, "_model", None)
+
+    threads = [threading.Thread(target=embed._get_model) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(loads) == 1

@@ -1,6 +1,7 @@
+import pytest
 from pypdf import PdfWriter
 
-from app.rag.extract import extract_pages
+from app.rag.extract import UnreadablePdfError, extract_pages
 
 
 def make_blank_pdf(path, num_pages):
@@ -39,3 +40,16 @@ def test_none_page_text_becomes_empty_string(monkeypatch):
     monkeypatch.setattr("app.rag.extract.PdfReader", FakePdfReader)
 
     assert extract_pages("ignored.pdf") == [(1, "")]
+
+
+def test_a_damaged_pdf_raises_unreadable_pdf_error(tmp_path):
+    pdf_path = tmp_path / "damaged.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 this is not really a pdf")
+
+    with pytest.raises(UnreadablePdfError):
+        extract_pages(str(pdf_path))
+
+
+def test_a_missing_file_is_not_reported_as_a_damaged_pdf(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        extract_pages(str(tmp_path / "missing.pdf"))

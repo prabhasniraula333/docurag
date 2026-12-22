@@ -75,3 +75,15 @@ def test_api_error_is_wrapped_as_runtime_error(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Gemini call failed"):
         llm.ask_gemini("hi")
+
+
+def test_the_client_gives_up_after_a_time_limit(monkeypatch):
+    settings = {}
+    monkeypatch.setattr(llm, "_client", None)
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    monkeypatch.setattr("google.genai.Client", lambda **kwargs: settings.update(kwargs))
+
+    llm._get_client()
+
+    # The library counts in milliseconds, so this is 30 seconds.
+    assert settings["http_options"].timeout == 30_000
