@@ -113,7 +113,7 @@ models and the Gemini free tier costs nothing. The provider is one function
 
 **Limit:** `vector(384)` ties the database to all-MiniLM-L6-v2. A different model means a new column or table and re-embedding.
 
-**Schema changes:** the schema file runs only when the volume is created. Until a migration tool (Alembic) is added, changing it means `docker compose down -v` (this deletes all data), then `up` again.
+**Schema changes:** with Alembic migrations since decision 11. Before that, changing the schema meant deleting all data.
 
 ## 6. Similarity search runs in SQL (pgvector), accessed with psycopg 3
 
@@ -202,7 +202,7 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 
 | File | For | Own packages |
 |---|---|---|
-| `requirements.txt` | running the app (a server) | 75 |
+| `requirements.txt` | running the app (a server) | 75 (78 since decision 11) |
 | `requirements-dev.txt` | development and CI: pytest, ruff | 4 |
 | `requirements-notebook.txt` | `notebooks/`: Jupyter | 24 |
 
@@ -211,3 +211,23 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 **Why:** a server should install only what the app needs: a smaller image and fewer packages to keep secure. Faster CI is not the reason; the saving is expected to be a few seconds.
 
 **Cost:** `pip freeze > requirements.txt` must not be used any more, because it writes every installed package into one file. After installing a package, copy its new lines from `pip freeze` into the right file by hand.
+
+## 11. Database changes with Alembic migrations
+
+**Date:** 2026-12-22
+
+**Decision:** the tables are created and changed by numbered migrations in `backend/migrations/versions`, run with `alembic upgrade head`. `schema.sql` and its Docker mount are removed; migration `0001` holds the same SQL.
+
+**Choices:**
+
+1. **Plain SQL in the migrations.** There is no ORM (decision 6), so Alembic cannot write migrations by comparing models with the database. SQLAlchemy is installed because Alembic needs it to connect; the app does not use it.
+2. **One description of the schema.** Keeping `schema.sql` next to the migrations would let the two drift apart.
+3. **Migrations are run by hand, not when the app starts.** A person should see a failed migration, and two servers starting together should not both migrate.
+4. **Migration `0001` cannot be undone.** That would delete every document.
+5. **Tests build their database with the migrations,** so CI checks them on every pull request. One test fails if two branches each add a "newest" migration.
+
+**Existing database:** it already had the tables, so it is marked with `alembic stamp head`, which records the version and runs nothing. This is only safe when the tables match, which was checked first.
+
+**Evidence:** `pg_dump --schema-only` of a database built from `schema.sql` and one built by Alembic differ only in the `alembic_version` table, and the development database was identical to `schema.sql`. On a restored copy of it, stamping, adding a column and undoing that kept all rows (1 document, 53 chunks).
+
+**Cost:** three packages (alembic, SQLAlchemy, Mako), and one step to remember: after pulling a new migration, run `alembic upgrade head`, or the app fails with errors about missing columns.

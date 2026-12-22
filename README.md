@@ -39,11 +39,32 @@ docker compose ps
 ```
 
 The first line tells Docker Compose where the password is. It lasts for the current
-terminal only. Wait until `docker compose ps` shows `healthy`. The tables are created
-automatically the first time.
+terminal only. Wait until `docker compose ps` shows `healthy`.
+
+Then create or update the tables. Run this in `backend`, the first time and whenever a
+`git pull` brings new files in `backend/migrations/versions`:
+
+```powershell
+alembic upgrade head
+```
+
+Only once, for a database created before Alembic was added (it already has the tables):
+run `alembic stamp head` instead. It records the version without changing any table.
 
 To stop the database (your data is kept): `docker compose stop`.
 `docker compose down -v` **deletes all stored documents.**
+
+### Change the tables
+
+Each change is a new migration file. In `backend`, with the next free number:
+
+```powershell
+alembic revision -m "add summary to documents" --rev-id 0002
+```
+
+Write the SQL in the new file (`upgrade` makes the change, `downgrade` undoes it), run
+`ruff format .`, then `alembic upgrade head`. `alembic current` shows the version of your
+database. Never edit a migration that is already merged: add a new one.
 
 ## Run the API
 

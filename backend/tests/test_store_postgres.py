@@ -1,13 +1,8 @@
 """Tests for PostgresStore against a real database.
 
-They use their own database, docurag_test, which is created and deleted by
-this file. If the database is not reachable they are skipped, unless
-REQUIRE_DATABASE=1 is set (as in CI): then they fail.
+They use the test database from conftest.py.
 """
 
-import os
-from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -15,13 +10,9 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from app.config import database_url
 from app.rag.extract import extract_pages
 from app.rag.retrieve import retrieve
 from app.store_postgres import PostgresStore
-
-TEST_DB = "docurag_test"
-SCHEMA = Path(__file__).parents[1] / "db" / "schema.sql"
 
 
 def vector(*values):
@@ -35,31 +26,6 @@ def record(text, values, page=1):
 
 def add(store, records, filename="paper.pdf"):
     return store.add(filename, records, "test-model", 800, 150)
-
-
-@pytest.fixture(scope="session")
-def test_url():
-    """Create an empty test database once, and delete it after all tests."""
-    try:
-        url = database_url()
-        if urlsplit(url).hostname not in ("127.0.0.1", "localhost"):
-            pytest.skip("database tests only run against a local database")
-        # autocommit: CREATE and DROP DATABASE cannot run inside a transaction.
-        admin = psycopg.connect(url, autocommit=True, connect_timeout=3)
-    except (RuntimeError, psycopg.OperationalError) as error:
-        if os.environ.get("REQUIRE_DATABASE") == "1":
-            pytest.fail(f"database not available: {error}")
-        else:
-            pytest.skip(f"database not available: {error}")
-
-    new_url = urlsplit(url)._replace(path=f"/{TEST_DB}").geturl()
-    with admin:
-        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
-        admin.execute(f"CREATE DATABASE {TEST_DB}")
-        with psycopg.connect(new_url) as conn:
-            conn.execute(SCHEMA.read_text(encoding="utf-8"))
-        yield new_url
-        admin.execute(f"DROP DATABASE {TEST_DB} WITH (FORCE)")
 
 
 @pytest.fixture
