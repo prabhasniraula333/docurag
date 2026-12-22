@@ -58,7 +58,7 @@ def test_low_score_returns_not_found_without_calling_the_model():
     assert calls == []
 
 
-def test_good_results_are_sent_to_the_model_and_returned_with_sources():
+def test_good_results_are_sent_to_the_model_and_returned_with_cited_sources():
     ask_llm, calls = make_fake_llm("  Eight P100 GPUs [1].  ")
 
     result = generate_answer("How many GPUs?", RESULTS, ask_llm)
@@ -66,8 +66,8 @@ def test_good_results_are_sent_to_the_model_and_returned_with_sources():
     assert result["answer"] == "Eight P100 GPUs [1]."
     assert len(calls) == 1
     assert "How many GPUs?" in calls[0]
-    assert [s["number"] for s in result["sources"]] == [1, 2]
-    assert [s["page"] for s in result["sources"]] == [7, 8]
+    assert [s["number"] for s in result["sources"]] == [1]
+    assert [s["page"] for s in result["sources"]] == [7]
 
 
 def test_model_saying_not_found_with_punctuation_returns_the_standard_message():
@@ -85,3 +85,36 @@ def test_model_saying_not_found_with_punctuation_drops_the_sources():
 
     assert result["sources"] == []
     assert result["answer"] == NOT_FOUND_MESSAGE
+
+
+def test_only_cited_sources_are_returned_with_their_original_numbers():
+    ask_llm, _ = make_fake_llm("Training took 3.5 days [2].")
+
+    result = generate_answer("How long did training take?", RESULTS, ask_llm)
+
+    assert [s["number"] for s in result["sources"]] == [2]
+    assert result["sources"][0]["page"] == 8
+
+
+def test_several_citations_in_one_bracket_are_all_returned():
+    ask_llm, _ = make_fake_llm("Eight GPUs for 3.5 days [1, 2].")
+
+    result = generate_answer("How was it trained?", RESULTS, ask_llm)
+
+    assert [s["number"] for s in result["sources"]] == [1, 2]
+
+
+def test_a_citation_to_an_excerpt_that_does_not_exist_is_ignored():
+    ask_llm, _ = make_fake_llm("Eight P100 GPUs [1][9].")
+
+    result = generate_answer("How many GPUs?", RESULTS, ask_llm)
+
+    assert [s["number"] for s in result["sources"]] == [1]
+
+
+def test_an_answer_without_citations_has_no_sources():
+    ask_llm, _ = make_fake_llm("Eight P100 GPUs.")
+
+    result = generate_answer("How many GPUs?", RESULTS, ask_llm)
+
+    assert result == {"answer": "Eight P100 GPUs.", "sources": []}
