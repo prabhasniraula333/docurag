@@ -114,7 +114,7 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 
 **Why:** checks so far ran only when remembered, on one Windows laptop. CI runs them on a clean Linux machine for every change, so a broken change is seen before it is merged, and "works on my machine" problems (a missing package, a Windows-only path) show up early.
 
-**Limits:** the runner installs everything in `requirements.txt`, including notebook packages that CI does not need (to split later). Merging is blocked on a red check since decision 9.
+**Limits:** a run takes about 1.5 minutes, mostly installing packages, which the download caches do not avoid. Merging is blocked on a red check since decision 9.
 
 ## 9. `main` is protected: pull request and green CI required
 
@@ -134,3 +134,21 @@ The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recor
 **Evidence:** a test push of an empty commit to `main` was rejected with `GH013: Repository rule violations` ("Changes must be made through a pull request", "Required status check "test" is expected").
 
 **Limits:** the rule is configured in GitHub's settings, not in a file in the repository, so it is recorded here. If the CI job is renamed, the required check `test` must be updated in the ruleset, or every pull request waits forever for a check that never runs.
+
+## 10. Requirements split into app, dev and notebook
+
+**Date:** 2026-12-22
+
+**Decision:** three files in `backend/`, all with exact versions. The dev and notebook files start with `-r requirements.txt`, so they include the app's packages.
+
+| File | For | Own packages |
+|---|---|---|
+| `requirements.txt` | running the app (a server) | 75 |
+| `requirements-dev.txt` | development and CI: pytest, ruff | 4 |
+| `requirements-notebook.txt` | `notebooks/`: Jupyter | 24 |
+
+**Options considered:** two files (app with tests, notebook), which would put test tools on the server; leaving one file until deployment.
+
+**Why:** a server should install only what the app needs: a smaller image and fewer packages to keep secure. Faster CI is not the reason; the saving is expected to be a few seconds.
+
+**Cost:** `pip freeze > requirements.txt` must not be used any more, because it writes every installed package into one file. After installing a package, copy its new lines from `pip freeze` into the right file by hand.

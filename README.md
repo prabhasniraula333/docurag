@@ -18,9 +18,12 @@ Run these in the `backend` folder (Windows PowerShell):
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
+
+`requirements-dev.txt` includes the app's packages (`requirements.txt`) plus the test and
+lint tools. To open the notebook, also install `requirements-notebook.txt`.
 
 Then open `backend/.env` and fill in `GEMINI_API_KEY` and a `POSTGRES_PASSWORD` of
 your choice. Git ignores `.env`, so these stay on your machine.
