@@ -12,8 +12,11 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.config import database_url
+from app.rag.extract import extract_pages
 from app.rag.retrieve import retrieve
 from app.store_postgres import PostgresStore
 
@@ -144,3 +147,35 @@ def test_deleting_a_document_deletes_its_chunks(store, test_url):
         conn.execute("DELETE FROM documents WHERE id = %s", (document_id,))
 
     assert count(test_url, "chunks") == 0
+
+
+def make_pdf_with_nul(path):
+    """Write a one-page PDF whose text has a NUL character inside a word."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=300)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    content = DecodedStreamObject()
+    # \000 is how a PDF writes the character with code 0.
+    content.set_data(b"BT /F1 12 Tf 20 200 Td (Trans\\000former) Tj ET")
+    page[NameObject("/Contents")] = content
+    writer.write(path)
+
+
+def test_text_from_a_pdf_with_nul_characters_can_be_stored(store, tmp_path):
+    pdf_path = tmp_path / "nul.pdf"
+    make_pdf_with_nul(pdf_path)
+    [(page, text)] = extract_pages(str(pdf_path))
+
+    document_id = add(store, [record(text, [1.0], page=page)])
+
+    results = store.search(document_id, vector(1.0), 1)
+    assert results[0]["text"].strip() == "Transformer"
