@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 NOT_FOUND_THRESHOLD = 0.20
@@ -29,6 +30,12 @@ def build_prompt(question: str, results: list[dict]) -> str:
     return f"{INSTRUCTIONS}\nExcerpts:\n{excerpts}\n\nQuestion: {question}\n"
 
 
+def cited_numbers(answer: str) -> set[int]:
+    """Return the excerpt numbers cited in an answer, from [1], [2][3] or [1, 2]."""
+    brackets = re.findall(r"\[([\d,\s]+)\]", answer)
+    return {int(number) for text in brackets for number in re.findall(r"\d+", text)}
+
+
 def generate_answer(
     question: str,
     results: list[dict],
@@ -40,8 +47,10 @@ def generate_answer(
     `ask_llm` is any function that takes a prompt and returns the model's
     reply, so this code works with any provider and can be tested with a fake.
 
-    Returns {"answer": str, "sources": list of dicts}. Each source has the
-    excerpt "number" used in the prompt, its "page", "score" and "text".
+    Returns {"answer": str, "sources": list of dicts}. Only excerpts the answer
+    cites are returned, so an answer without citations has no sources. Each
+    source has the excerpt "number" used in the prompt, its "page", "score"
+    and "text".
     """
     if not results or results[0]["score"] < NOT_FOUND_THRESHOLD:
         return {"answer": NOT_FOUND_MESSAGE, "sources": []}
@@ -50,6 +59,7 @@ def generate_answer(
     if answer.rstrip(".!").lower() == NOT_FOUND_MESSAGE.rstrip(".!").lower():
         return {"answer": NOT_FOUND_MESSAGE, "sources": []}
 
+    cited = cited_numbers(answer)
     sources = [
         {
             "number": number,
@@ -58,5 +68,6 @@ def generate_answer(
             "text": result["text"],
         }
         for number, result in enumerate(results, start=1)
+        if number in cited
     ]
     return {"answer": answer, "sources": sources}
