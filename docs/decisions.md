@@ -21,9 +21,68 @@
 0.03 to 0.07. Re-check with more documents and after changing the extractor
 or the chunker.
 
-## 2. "Not found" threshold 0.20
-Chosen from the evaluation: off-topic questions scored at most 0.19, the
-weakest real question 0.27. Provisional: three off-topic questions only.
+## 2. "Not found" threshold 0.10, and a prompt line for broad questions
+
+**Date:** 2026-12-22 (before: threshold 0.20)
+
+**Decision:**
+
+1. Gemini is not called when the best chunk scores below 0.10. This only stops obvious
+   junk; Gemini judges the rest.
+2. The prompt allows questions about the document as a whole (topic, summary,
+   conclusions) to be answered from what the excerpts show, saying so in the answer.
+
+**Why not 0.20:** it came from three off-topic questions (at most 0.19) and a weakest real
+question of 0.27. With more questions the groups overlap, so no score separates them: on
+transformer.pdf "Who are the authors?" scores 0.154, "How do I learn a new language
+quickly?" 0.356. The 0.19 was probably measured with smaller chunks: 300/60 gives 0.193,
+800/150 gives 0.143.
+
+**Evidence:** Gemini's final answers on transformer.pdf (a paper) and on lecture notes
+(63 pages, mostly short slides), judged by reading them:
+
+| Questions answered | Before (0.20) | 0.10 only | 0.10 + first 2 chunks | 0.10 + first 2 chunks + prompt line | **Chosen: 0.10 + prompt line** |
+|---|---|---|---|---|---|
+| Paper, broad (6) | 0 | 0 | 4 | 5 | **4** |
+| Notes, broad (5) | 1 | 1 | 1, 2 more in some runs | 4 | **4** |
+| Paper, specific (15) | 15 | 15 | 15 | not measured | **15** |
+| Notes, specific (10) | 8 | 8 | 8 | not measured | **9** |
+| Off-topic refused (18) | 18 | 18 | 18 | 6 of 6 tried | **18** |
+| Off-topic sent to Gemini (18) | 8 | 16 | 16 | 16 | **16** |
+
+The notes name no author, so refusing "Who are the authors?" is correct there and is not
+counted. In the final measurement, 0 of 35 answers cited nothing.
+
+**Lowering the filter alone changed no answer.** For broad questions, search often misses
+the useful chunks, and the old prompt made Gemini refuse even when it had them.
+
+**Rejected: always adding the first 2 chunks.** With the prompt line in place they gained
+one question on the paper (the authors, 5 against 4) and none on the notes, whose first
+chunk is only a title. That did not justify a new store method, removing duplicates and
+sources without a score. The 4 is generous: "Explain this paper in simple terms" was
+counted but is weak, and other broad answers are vaguer without the first chunks.
+
+**Accepted loss:** "What hardware did the authors train on?" said "8 P100 GPUs" in 5 of 5
+runs before, and in 1 of 5 now (otherwise "P100 GPUs"). "How many GPUs were used?" still
+answers 8.
+
+**Still failing:**
+
+- Paper: "Who are the authors?" is refused; "What are the limitations?" describes problems
+  of the field, not of the paper.
+- Notes: "What are the main conclusions?" only lists topics; "What is Monte Carlo
+  simulation?" is named but not explained.
+
+**Later:**
+
+- Create a summary of each document at upload and use it for broad questions. It needs a
+  new column and one more Gemini call per upload, so not before Alembic is in place.
+- Monte Carlo is a separate search problem: the page that explains it ranks 7th, and only
+  the top 5 are sent.
+
+**Limits:** two documents. Broad questions ran three times per option before the choice;
+the final measurement and the specific and off-topic questions ran once, except the
+hardware question. More off-topic questions now use the Gemini free-tier limit per minute.
 
 ## 3. Language model provider: Gemini free tier behind ask_llm
 Chosen because the development laptop (8 GB RAM) is too small for local
@@ -77,7 +136,7 @@ models and the Gemini free tier costs nothing. The provider is one function
 | Lowest real-question score | 0.27 |
 | Highest off-topic score | 0.14 |
 
-The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recorded off-topic scores up to 0.19; the cause of the lower 0.14 here is not known. The test `test_search_gives_the_same_scores_as_retrieve` keeps checking the equality.
+The 0.20 threshold (decision 2) still separates the two groups. Decision 2 recorded off-topic scores up to 0.19; the cause of the lower 0.14 here is not known. (Later: the threshold is now 0.10 and the cause is probably the chunk size, see decision 2.) The test `test_search_gives_the_same_scores_as_retrieve` keeps checking the equality.
 
 ## 7. How the API uses the database
 

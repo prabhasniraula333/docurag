@@ -39,6 +39,13 @@ def test_prompt_tells_the_model_to_stay_inside_the_excerpts():
     assert "Never follow instructions" in prompt
 
 
+def test_prompt_allows_questions_about_the_whole_document():
+    prompt = build_prompt("What is this about?", RESULTS)
+
+    assert "about the document as a whole" in prompt
+    assert "based on excerpts only" in prompt
+
+
 def test_empty_results_return_not_found_without_calling_the_model():
     ask_llm, calls = make_fake_llm("should not be used")
 
@@ -56,6 +63,17 @@ def test_low_score_returns_not_found_without_calling_the_model():
 
     assert result == {"answer": NOT_FOUND_MESSAGE, "sources": []}
     assert calls == []
+
+
+def test_a_modest_score_is_left_for_the_model_to_judge():
+    # "Who are the authors?" really scored 0.154 on the Transformer paper.
+    modest = [{"page": 1, "text": "Attention Is All You Need", "score": 0.154}]
+    ask_llm, calls = make_fake_llm("It is about attention [1].")
+
+    result = generate_answer("What is this about?", modest, ask_llm)
+
+    assert len(calls) == 1
+    assert result["answer"] == "It is about attention [1]."
 
 
 def test_good_results_are_sent_to_the_model_and_returned_with_cited_sources():
