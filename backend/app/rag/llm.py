@@ -8,6 +8,9 @@ from google.genai import errors
 # in Google AI Studio and put it in .env as GEMINI_MODEL=...
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
+# Without a limit, a stalled call would keep its request waiting forever.
+TIMEOUT_MS = 30_000
+
 _client = None
 
 
@@ -23,7 +26,7 @@ def _get_client():
             )
         from google import genai
 
-        _client = genai.Client()
+        _client = genai.Client(http_options=genai.types.HttpOptions(timeout=TIMEOUT_MS))
     return _client
 
 

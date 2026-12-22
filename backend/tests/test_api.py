@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.dependencies import Pipeline, get_pipeline, get_store
 from app.main import app
+from app.rag.extract import extract_pages
 from app.rag.generate import NOT_FOUND_MESSAGE
 from app.store import InMemoryStore
 
@@ -83,15 +84,27 @@ def test_upload_of_a_pdf_without_text_is_rejected(client):
 
 
 def test_upload_of_an_unreadable_pdf_is_a_400_error(client):
-    def broken(path):
-        raise ValueError("damaged file")
-
-    use_pipeline(make_pipeline(build=broken))
+    # PDF_BYTES is not a real PDF, so the real extractor cannot read it.
+    use_pipeline(make_pipeline(build=extract_pages))
 
     response = upload(client)
 
     assert response.status_code == 400
-    assert "damaged file" in response.json()["detail"]
+    assert response.json() == {"detail": "Could not read the PDF. Is it damaged?"}
+
+
+def test_a_server_fault_during_upload_is_a_500_without_details(client):
+    def model_fails_to_load(path):
+        raise OSError("cannot load the model from C:/private/path")
+
+    use_pipeline(make_pipeline(build=model_fails_to_load))
+    # By default TestClient re-raises server errors; here we want the response.
+    quiet_client = TestClient(app, raise_server_exceptions=False)
+
+    response = upload(quiet_client)
+
+    assert response.status_code == 500
+    assert "private" not in response.text
 
 
 def test_ask_returns_the_answer_with_numbered_sources(client):

@@ -1,14 +1,21 @@
+import threading
+
 MODEL_NAME = "all-MiniLM-L6-v2"
 _model = None
+_model_lock = threading.Lock()
 
 
 def _get_model():
-    """Load the embedding model on first use and reuse it afterwards."""
-    global _model
-    if _model is None:
-        from sentence_transformers import SentenceTransformer
+    """Load the embedding model on first use and reuse it afterwards.
 
-        _model = SentenceTransformer(MODEL_NAME)
+    The lock stops simultaneous first requests from each loading a copy.
+    """
+    global _model
+    with _model_lock:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
+
+            _model = SentenceTransformer(MODEL_NAME)
     return _model
 
 
