@@ -87,9 +87,13 @@ checks above locally before pushing to catch problems sooner.
 ```powershell
 python -m scripts.evaluate path\to\transformer.pdf
 python -m scripts.evaluate_sql path\to\transformer.pdf
+python -m scripts.evaluate_answers path\to\transformer.pdf
 ```
 
 `evaluate` measures how well retrieval finds the answers (mean reciprocal rank).
 `evaluate_sql` checks that searching in the database gives the same results as
-searching in Python. Design decisions and their evidence are in
+searching in Python. `evaluate_answers` asks Gemini broad, specific and off-topic
+questions and prints the final answers to read. It sends excerpts to Google and takes
+about 5 minutes, because it pauses to stay under the free-tier limit. Design decisions
+and their evidence are in
 [docs/decisions.md](docs/decisions.md).
